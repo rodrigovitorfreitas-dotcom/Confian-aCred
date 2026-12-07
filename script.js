@@ -502,3 +502,202 @@ botaoCalcular.addEventListener("click", function () {
     if (evento.key === "ArrowRight") mostrarItem(indiceAtual + 1);
   });
 })();
+
+/* =========================================================
+   NOVO DESIGN (dez/2026): títulos animados, manifesto,
+   paralaxe da foto, brilho nos cartões, botões magnéticos
+   e WhatsApp flutuante.
+   ========================================================= */
+(function () {
+  "use strict";
+
+  var movimentoReduzido = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var temMouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+  // ---------- Quebra um título em palavras (mantém <em>, <b>, <br>) ----------
+  function quebrarEmPalavras(elemento, criarPalavra) {
+    var contador = { i: 0 };
+    (function percorrer(no) {
+      Array.prototype.slice.call(no.childNodes).forEach(function (filho) {
+        if (filho.nodeType === 3) {
+          var partes = filho.textContent.split(/(\s+)/);
+          var fragmento = document.createDocumentFragment();
+          partes.forEach(function (parte) {
+            if (!parte) return;
+            if (/^\s+$/.test(parte)) {
+              fragmento.appendChild(document.createTextNode(" "));
+            } else {
+              fragmento.appendChild(criarPalavra(parte, contador.i++));
+            }
+          });
+          no.replaceChild(fragmento, filho);
+        } else if (filho.nodeType === 1 && filho.tagName !== "BR") {
+          percorrer(filho);
+        }
+      });
+    })(elemento);
+  }
+
+  function palavraQueSobe(texto, i) {
+    var externa = document.createElement("span");
+    externa.className = "palavra";
+    var interna = document.createElement("span");
+    interna.textContent = texto;
+    interna.style.setProperty("--i", i);
+    externa.appendChild(interna);
+    return externa;
+  }
+
+  var titulos = document.querySelectorAll(".titulo-animado, .titulo-secao h2, .galeria-topo h3");
+  titulos.forEach(function (titulo) {
+    titulo.setAttribute("aria-label", titulo.textContent.replace(/\s+/g, " ").trim());
+    quebrarEmPalavras(titulo, palavraQueSobe);
+    Array.prototype.forEach.call(titulo.children, function (filho) {
+      filho.setAttribute("aria-hidden", "true");
+    });
+  });
+
+  if (movimentoReduzido || !("IntersectionObserver" in window)) {
+    titulos.forEach(function (t) {
+      t.classList.add("palavras-visiveis");
+    });
+  } else {
+    var observadorTitulos = new IntersectionObserver(
+      function (entradas) {
+        entradas.forEach(function (entrada) {
+          if (entrada.isIntersecting) {
+            entrada.target.classList.add("palavras-visiveis");
+            observadorTitulos.unobserve(entrada.target);
+          }
+        });
+      },
+      { threshold: 0.2, rootMargin: "0px 0px -8% 0px" }
+    );
+    titulos.forEach(function (t) {
+      // o título do topo entra logo após a foto aparecer
+      if (t.classList.contains("titulo-animado")) {
+        setTimeout(function () {
+          t.classList.add("palavras-visiveis");
+        }, 350);
+      } else {
+        observadorTitulos.observe(t);
+      }
+    });
+  }
+
+  // ---------- Manifesto: palavras acendem conforme a rolagem ----------
+  var manifesto = document.querySelector(".manifesto");
+  var textoManifesto = document.querySelector("[data-palavras]");
+  var palavrasLuz = [];
+  var marcaManifesto = document.querySelector(".manifesto-marca");
+
+  if (textoManifesto) {
+    quebrarEmPalavras(textoManifesto, function (texto) {
+      var s = document.createElement("span");
+      s.className = "p-luz";
+      s.textContent = texto;
+      return s;
+    });
+    palavrasLuz = Array.prototype.slice.call(textoManifesto.querySelectorAll(".p-luz"));
+  }
+
+  // ---------- Paralaxe da foto do topo ----------
+  var fotoHero = document.querySelector(".hero-imagem img");
+
+  var esperando = false;
+  function animarRolagem() {
+    var alturaTela = window.innerHeight;
+
+    if (manifesto && palavrasLuz.length) {
+      var area = manifesto.getBoundingClientRect();
+      // 0 quando o manifesto entra pela base, 1 quando chega perto do topo
+      var progresso = (alturaTela * 0.7 - area.top) / (area.height * 0.75);
+      progresso = Math.max(0, Math.min(1, progresso));
+      var acesas = movimentoReduzido ? palavrasLuz.length : Math.round(progresso * palavrasLuz.length);
+      palavrasLuz.forEach(function (p, i) {
+        p.classList.toggle("acesa", i < acesas);
+      });
+      if (marcaManifesto && !movimentoReduzido) {
+        marcaManifesto.style.setProperty("--desloca", (progresso * -260).toFixed(1));
+      }
+    }
+
+    if (fotoHero && !movimentoReduzido) {
+      var y = window.scrollY;
+      if (y < alturaTela * 1.2) {
+        fotoHero.style.transform = "translate3d(0," + (y * 0.25).toFixed(1) + "px,0)";
+      }
+    }
+    esperando = false;
+  }
+
+  window.addEventListener(
+    "scroll",
+    function () {
+      if (!esperando) {
+        esperando = true;
+        window.requestAnimationFrame(animarRolagem);
+      }
+    },
+    { passive: true }
+  );
+  window.addEventListener("resize", animarRolagem);
+  // a animação de zoom inicial usa transform; a paralaxe só começa depois dela
+  if (fotoHero) {
+    fotoHero.addEventListener("animationend", function () {
+      fotoHero.style.animation = "none";
+      animarRolagem();
+    });
+  }
+  animarRolagem();
+
+  // ---------- Brilho que segue o mouse nos cartões ----------
+  if (temMouse) {
+    document.querySelectorAll(".destaque-card, .servico").forEach(function (cartao) {
+      cartao.addEventListener("mousemove", function (evento) {
+        var area = cartao.getBoundingClientRect();
+        cartao.style.setProperty("--mx", evento.clientX - area.left + "px");
+        cartao.style.setProperty("--my", evento.clientY - area.top + "px");
+      });
+    });
+  }
+
+  // ---------- Botões magnéticos ----------
+  if (temMouse && !movimentoReduzido) {
+    document.querySelectorAll(".botao-magnetico").forEach(function (botao) {
+      botao.addEventListener("mousemove", function (evento) {
+        var area = botao.getBoundingClientRect();
+        var x = evento.clientX - area.left - area.width / 2;
+        var y = evento.clientY - area.top - area.height / 2;
+        botao.style.transform = "translate(" + x * 0.18 + "px," + y * 0.3 + "px)";
+      });
+      botao.addEventListener("mouseleave", function () {
+        botao.style.transform = "";
+      });
+    });
+  }
+
+  // ---------- WhatsApp flutuante ----------
+  var botaoWhats = document.querySelector(".whats-botao");
+  var opcoesWhats = document.getElementById("whats-opcoes");
+
+  if (botaoWhats && opcoesWhats) {
+    var alternarWhats = function (abrir) {
+      opcoesWhats.hidden = !abrir;
+      botaoWhats.setAttribute("aria-expanded", String(abrir));
+    };
+    botaoWhats.addEventListener("click", function (evento) {
+      evento.stopPropagation();
+      alternarWhats(opcoesWhats.hidden);
+    });
+    document.addEventListener("click", function (evento) {
+      if (!opcoesWhats.hidden && !opcoesWhats.contains(evento.target)) alternarWhats(false);
+    });
+    document.addEventListener("keydown", function (evento) {
+      if (evento.key === "Escape" && !opcoesWhats.hidden) {
+        alternarWhats(false);
+        botaoWhats.focus();
+      }
+    });
+  }
+})();
